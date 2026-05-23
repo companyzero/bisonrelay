@@ -222,6 +222,15 @@ type Config struct {
 	// RTDT sessions.
 	RTDTRandomStreamHandler rtdtclient.StreamHandler
 
+	// RTDTAudioStreamHandler, when set, receives the opus packets of live
+	// RTDT sessions instead of having them played on the local playback
+	// device. It is called from the connection's read loop, so it must not
+	// block, and the packet data is only valid until it returns.
+	//
+	// Peers still have their sound stream tracked, but sound level detection
+	// (HasSound) is not performed because packets are not decoded.
+	RTDTAudioStreamHandler rtdtclient.StreamHandler
+
 	// TrackRTDTChatMessages makes the client store received messages in the
 	// live session structure, while an RTDT session is live. This may
 	// be set to true when user code does not track chat messages itself.

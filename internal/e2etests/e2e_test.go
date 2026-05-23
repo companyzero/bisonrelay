@@ -119,6 +119,7 @@ type clientCfg struct {
 	collator  *collate.Collator
 
 	rtdtRandomStreamHandler rtdtclient.StreamHandler
+	rtdtAudioStreamHandler  rtdtclient.StreamHandler
 
 	sendRecvReceipts     bool
 	autoSubToPosts       bool
@@ -227,6 +228,12 @@ func withLogName(s string) newClientOpt {
 func withRTDTRandomStreamHandler(h rtdtclient.StreamHandler) newClientOpt {
 	return func(cfg *clientCfg) {
 		cfg.rtdtRandomStreamHandler = h
+	}
+}
+
+func withRTDTAudioStreamHandler(h rtdtclient.StreamHandler) newClientOpt {
+	return func(cfg *clientCfg) {
+		cfg.rtdtAudioStreamHandler = h
 	}
 }
 
@@ -541,6 +548,7 @@ func (ts *testScaffold) newClientWithCfg(nccfg *clientCfg, opts ...newClientOpt)
 		AutoSubscribeToPosts:        nccfg.autoSubToPosts,
 
 		RTDTRandomStreamHandler: nccfg.rtdtRandomStreamHandler,
+		RTDTAudioStreamHandler:  nccfg.rtdtAudioStreamHandler,
 
 		ResourcesProvider: resources.ProviderFunc(func(ctx context.Context,
 			uid clientintf.UserID,

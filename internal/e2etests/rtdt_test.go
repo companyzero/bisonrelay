@@ -162,6 +162,69 @@ func TestRTDTSession(t *testing.T) {
 	assert.ChanNotWritten(t, gotBobDataChan, time.Second)
 }
 
+// TestRTDTAudioStreamHandler tests that a custom audio handler receives the
+// speech packets and that the peer's sound stream is still tracked.
+func TestRTDTAudioStreamHandler(t *testing.T) {
+	t.Parallel()
+
+	type audioPacket struct {
+		rv     zkidentity.ShortID
+		source rpc.RTDTPeerID
+		ts     uint32
+		data   string
+	}
+	gotAudioChan := make(chan audioPacket, 5)
+	bobAudioHandler := func(sess *rtdtclient.Session, enc *rpc.RTDTFramedPacket, plain *rpc.RTDTDataPacket) error {
+		gotAudioChan <- audioPacket{
+			rv:     *sess.RV(),
+			source: enc.Source,
+			ts:     plain.Timestamp,
+			data:   string(plain.Data),
+		}
+		return nil
+	}
+
+	tcfg := testScaffoldCfg{runRtdtServer: true}
+	ts := newTestScaffold(t, tcfg)
+	alice := ts.newClient("alice")
+	bob := ts.newClient("bob", withRTDTAudioStreamHandler(bobAudioHandler))
+	ts.kxUsers(alice, bob)
+
+	type soundChange struct {
+		peerID              rpc.RTDTPeerID
+		hasStream, hasSound bool
+	}
+	soundChangedChan := make(chan soundChange, 5)
+	bob.handle(client.OnRTDTPeerSoundChanged(func(_ zkidentity.ShortID, peerID rpc.RTDTPeerID, hasSoundStream, hasSound bool) {
+		soundChangedChan <- soundChange{peerID, hasSoundStream, hasSound}
+	}))
+
+	// Create the session and have both users join it live.
+	sess, err := alice.CreateRTDTSession(2, "test session")
+	assert.NilErr(t, err)
+	sessRV, alicePeerID := sess.Metadata.RV, sess.LocalPeerID
+	assertJoinsRTDTSession(t, alice, bob, sessRV)
+	rtSessAlice := assertJoinsLiveRTDTSession(t, alice, sessRV)
+	assertJoinsLiveRTDTSession(t, bob, sessRV)
+
+	// Bob's handler receives the packets in order.
+	for _, want := range []audioPacket{
+		{sessRV, alicePeerID, 1000, "packet one"},
+		{sessRV, alicePeerID, 1020, "packet two"},
+	} {
+		assert.NilErr(t, rtSessAlice.SendSpeechPacket(ts.ctx, []byte(want.data), want.ts))
+		assert.ChanWrittenWithVal(t, gotAudioChan, want)
+	}
+
+	// Alice's sound stream is tracked as started and then as stalled.
+	assert.ChanWrittenWithVal(t, soundChangedChan, soundChange{alicePeerID, true, false})
+	assert.ChanWrittenWithVal(t, soundChangedChan, soundChange{alicePeerID, false, false})
+
+	// Random data does not reach the audio handler.
+	assert.NilErr(t, rtSessAlice.SendRandomData(ts.ctx, []byte("random"), 1040))
+	assert.ChanNotWritten(t, gotAudioChan, time.Second)
+}
+
 // TestRTDTSessionNonPublisher tests a session where a remote peer is not a
 // publisher.
 func TestRTDTSessionNonPublisher(t *testing.T) {
