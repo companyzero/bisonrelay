@@ -958,6 +958,7 @@ func (rul *remoteUserList) uniqueNick(nick string, uid UserID, myNick string) st
 func (rul *remoteUserList) add(ru *RemoteUser, myNick string) (*RemoteUser, error) {
 	rul.Lock()
 	if rul.stopped {
+		rul.Unlock()
 		return nil, errRemoteUserExiting
 	}
 	if oldRU, ok := rul.m[ru.id]; ok {

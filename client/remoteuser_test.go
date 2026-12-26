@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"math"
 	"math/rand"
 	"strings"
@@ -14,6 +15,8 @@ import (
 	"github.com/companyzero/bisonrelay/ratchet"
 	"github.com/companyzero/bisonrelay/rpc"
 	"github.com/companyzero/bisonrelay/zkidentity"
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 )
 
 func newRemoteUserTestPair(t testing.TB, rnd *rand.Rand, svr *mockRMServer, name1, name2 string) (*RemoteUser, *RemoteUser) {
@@ -428,4 +431,28 @@ func TestRemoteUserHasAnyRemoteHandlers(t *testing.T) {
 	assert.True(t, alice.hasRunningHandlers())
 	alice.returnHandlerSema()
 	assert.False(t, alice.hasRunningHandlers())
+}
+
+// TestRemoteUserListAddAfterStop tests that adding to a stopped list fails
+// without leaving the list locked.
+func TestRemoteUserListAddAfterStop(t *testing.T) {
+	t.Parallel()
+
+	rul := newRemoteUserList(collate.New(language.Und))
+	rul.stopAndWait(context.Background())
+	for i := 0; i < 2; i++ {
+		done := make(chan error, 1)
+		go func() {
+			_, err := rul.add(&RemoteUser{}, "")
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if !errors.Is(err, errRemoteUserExiting) {
+				t.Fatalf("unexpected error: got %v, want %v", err, errRemoteUserExiting)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("add blocked on a stopped list")
+		}
+	}
 }
