@@ -216,9 +216,10 @@ func TestAttemptMaxRMSize(t *testing.T) {
 	err = aliceRemote.sendRM(rm, "")
 	assert.ErrorIs(t, err, errRMTooLarge)
 
-	// Send a very large PM.
+	// Send a very large PM. The size is over the limit by more than the
+	// few bytes of framing that differ between zlib implementations.
 	pm := rpc.RMPrivateMessage{
-		Message: strings.Repeat(" ", (1024+357)*1024+703),
+		Message: strings.Repeat(" ", (1024+358)*1024),
 	}
 	err = aliceRemote.sendRM(pm, "")
 	assert.ErrorIs(t, err, errRMTooLarge)
