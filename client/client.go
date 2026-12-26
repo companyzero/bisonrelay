@@ -702,8 +702,9 @@ func (c *Client) queueUnackedUserRM(ctx context.Context, unacked clientdb.Unacke
 	}
 
 	// Queue the RM in the RMQ. Should only error when the client is
-	// shutting down.
-	err := c.q.QueueRM(orm, replyChan)
+	// shutting down. The RM was accepted before the client last stopped,
+	// so it is not checked against the pre-session max message size.
+	err := c.q.RequeueRM(orm, replyChan)
 	if err != nil {
 		return err
 	}
@@ -1569,8 +1570,15 @@ func (c *Client) Run(ctx context.Context) error {
 	case <-gctx.Done():
 	}
 
-	// Start sending unsent msgs.
-	g.Go(func() error { return c.runSendQ(gctx) })
+	// Start sending unsent msgs. This waits for the first server
+	// connection so that queued msgs are sized against the max message
+	// size of the server instead of the pre-session default.
+	g.Go(func() error {
+		if err := waitAfterFirstConn(0); err != nil {
+			return err
+		}
+		return c.runSendQ(gctx)
+	})
 
 	// Start the GC message cacher.
 	g.Go(func() error { return c.gcmq.Run(gctx) })

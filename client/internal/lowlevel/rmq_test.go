@@ -757,3 +757,24 @@ func TestConcurrentRMQSends(t *testing.T) {
 		t.Fatalf("Unexpected queue len: got %d, want 0", gotLen)
 	}
 }
+
+// TestRequeueRMSkipsMaxMsgSize tests that an RM larger than the pre-session
+// max message size is refused by QueueRM but accepted by RequeueRM.
+func TestRequeueRMSkipsMaxMsgSize(t *testing.T) {
+	t.Parallel()
+
+	q := NewRMQ(nil, newMockRMQDB())
+	runErr := make(chan error)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { runErr <- q.Run(ctx) }()
+
+	rm := mockRM(strings.Repeat(" ", int(q.MaxMsgSize())+1))
+	err := q.QueueRM(rm, make(chan error, 1))
+	if !errors.Is(err, errORMTooLarge) {
+		t.Fatalf("unexpected QueueRM error: got %v, want %v", err, errORMTooLarge)
+	}
+	if err := q.RequeueRM(rm, make(chan error, 1)); err != nil {
+		t.Fatalf("unexpected RequeueRM error: %v", err)
+	}
+}

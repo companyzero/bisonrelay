@@ -137,6 +137,18 @@ func (q *RMQ) QueueRM(orm OutboundRM, replyChan chan error) error {
 		return fmt.Errorf("%d > %d: %w", encLen, maxMsgSize, errORMTooLarge)
 	}
 
+	return q.enqueue(orm, replyChan)
+}
+
+// RequeueRM enqueues an RM that was already accepted by QueueRM in a previous
+// run of the client. It skips the max message size check: the RM was sized
+// for the server session it was first queued under, while the limit of a new
+// RMQ is the default one until its first session is bound.
+func (q *RMQ) RequeueRM(orm OutboundRM, replyChan chan error) error {
+	return q.enqueue(orm, replyChan)
+}
+
+func (q *RMQ) enqueue(orm OutboundRM, replyChan chan error) error {
 	rmm := &rmmsg{
 		orm:       orm,
 		replyChan: replyChan,
