@@ -1329,14 +1329,16 @@ func (c *Client) rtdtAudioStreamHandler(sess *rtdtclient.Session,
 		return nil
 	}
 
-	// Init audio playback stream if it does not exist.
+	// Init audio playback stream if it does not exist and audio is played
+	// locally.
+	customHandler := c.cfg.RTDTAudioStreamHandler
 	liveSess.mtx.Lock()
 	lp := liveSess.peers[peerID]
 	if lp == nil {
 		lp = &LiveRTDTPeer{}
 		liveSess.peers[peerID] = lp
 	}
-	if lp.ps == nil {
+	if lp.ps == nil && customHandler == nil {
 		lp.ps = c.initRTDTLivePeerPlaybackStream(sessRV, enc.Source)
 	}
 	lp.lastSoundTime = time.Now()
@@ -1347,6 +1349,10 @@ func (c *Client) rtdtAudioStreamHandler(sess *rtdtclient.Session,
 		lp.HasSoundStream = true
 	}
 	liveSess.mtx.Unlock()
+
+	if customHandler != nil {
+		return customHandler(sess, enc, plain)
+	}
 
 	// Send input data to stream (data gets copied by stream).
 	lp.ps.Input(plain.Data, plain.Timestamp)
